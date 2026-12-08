@@ -1,0 +1,22 @@
+{
+  "name": "DriveIndia - Road Driving Instructor",
+  "short_name": "DriveIndia",
+  "description": "Interactive Indian road driving scenarios and T-junction rules.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230f172a'/%3E%3Cpath d='M48 128h96v16H48zm16-64h64l16 48H48z' fill='%2338bdf8'/%3E%3Ccircle cx='68' cy='128' r='12' fill='%23f8fafc'/%3E%3Ccircle cx='124' cy='128' r='12' fill='%23f8fafc'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230f172a'/%3E%3Cpath d='M128 340h256v44H128zm42-170h172l42 128H128z' fill='%2338bdf8'/%3E%3Ccircle cx='180' cy='340' r='32' fill='%23f8fafc'/%3E%3Ccircle cx='332' cy='340' r='32' fill='%23f8fafc'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>DriveIndia PWA - T-Junction Simulator</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --road: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 600px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.25rem; color: var(--accent); }
+    button {
+      background: var(--card); color: var(--text); border: 1px solid #475569;
+      padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.875rem;
+    }
+    button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 14px; border: 1px solid #334155; }
+    .canvas-wrap { position: relative; width: 100%; background: #14532d; border-radius: 10px; overflow: hidden; }
+    svg { width: 100%; height: auto; display: block; }
+    .step-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 8px; }
+    .step-badge { background: #0f172a; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; color: var(--accent); }
+    .nuance-box { margin-top: 10px; padding: 10px; background: rgba(245, 158, 11, 0.15); border-left: 3px solid var(--warn); border-radius: 4px; font-size: 0.875rem; }
+    #update-banner {
+      display: none; background: var(--accent); color: #0f172a; padding: 10px 14px;
+      border-radius: 8px; margin-bottom: 12px; justify-content: space-between; align-items: center; font-weight: 600;
+    }
+    #update-banner button { background: #0f172a; color: #fff; border: none; }
+  </style>
+</head>
+<body>
+  <div id="update-banner">
+    <span>New version available!</span>
+    <button id="reload-btn">Update Now</button>
+  </div>
+
+  <header>
+    <h1>DriveIndia: T-Junction Guide</h1>
+    <span>v 0.1.1</span>
+    <button id="check-update-btn" title="Check for PWA Updates">Check Update</button>
+  </header>
+
+  <div class="controls">
+    <button id="btn-left" class="active">Turn Left</button>
+    <button id="btn-right">Turn Right</button>
+    <button id="btn-marked" class="active">Marked Road</button>
+    <button id="btn-unmarked">Unmarked / Mixed</button>
+  </div>
+
+  <div class="card">
+    <div class="canvas-wrap">
+      <svg id="road-svg" viewBox="0 0 400 320">
+        <!-- Grass Background -->
+        <rect width="400" height="320" fill="#166534" />
+        <!-- Main Horizontal Road -->
+        <rect x="0" y="40" width="400" height="110" fill="#334155" />
+        <!-- Minor Vertical Road (Stem of T) -->
+        <rect x="145" y="150" width="110" height="170" fill="#334155" />
+
+        <!-- Road Markings Group -->
+        <g id="markings">
+          <!-- Main road center divider -->
+          <line x1="0" y1="95" x2="400" y2="95" stroke="#f8fafc" stroke-width="3" stroke-dasharray="14,10" />
+          <!-- Minor road center line -->
+          <line x1="200" y1="160" x2="200" y2="320" stroke="#f8fafc" stroke-width="3" stroke-dasharray="12,10" />
+          <!-- White Stop Line -->
+          <line x1="145" y1="158" x2="200" y2="158" stroke="#ffffff" stroke-width="5" />
+        </g>
+
+        <!-- Unmarked Speed Breaker (Visible in Unmarked Mode) -->
+        <g id="speed-breaker" style="display:none;">
+          <rect x="145" y="195" width="110" height="8" fill="#f59e0b" opacity="0.8" />
+          <text x="262" y="202" fill="#fde047" font-size="10" font-weight="bold">Speed Breaker</text>
+        </g>
+
+        <!-- Trajectory Path -->
+        <path id="trajectory" d="" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="6,6" />
+
+        <!-- Look Direction Indicators -->
+        <g id="look-arrows"></g>
+
+        <!-- Hazard: Two-wheeler filtering on left -->
+        <g id="hazard-bike" style="display:none;">
+          <rect x="150" y="225" width="8" height="18" rx="3" fill="#ef4444" />
+          <text x="65" y="238" fill="#fca5a5" font-size="10" font-weight="bold">2-Wheeler Blindspot</text>
+        </g>
+
+        <!-- Learner Car -->
+        <g id="ego-car" transform="translate(172, 260) rotate(0)">
+          <rect x="-12" y="-20" width="24" height="40" rx="5" fill="#38bdf8" stroke="#0f172a" stroke-width="2" />
+          <!-- Windshield -->
+          <rect x="-9" y="-12" width="18" height="8" rx="2" fill="#0f172a" />
+          <!-- Blinkers -->
+          <circle id="ind-left" cx="-11" cy="-18" r="3" fill="#f59e0b" opacity="0" />
+          <circle id="ind-right" cx="11" cy="-18" r="3" fill="#f59e0b" opacity="0" />
+        </g>
+      </svg>
+    </div>
+
+    <div class="step-nav">
+      <button id="prev-step">Prev</button>
+      <span class="step-badge" id="step-counter">Step 1 / 4</span>
+      <button id="speak-btn">Audio Cue</button>
+      <button id="next-step">Next</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 id="step-title" style="margin-bottom:6px; color: var(--accent);">1. Approach & Signal (50m out)</h3>
+    <p id="step-desc" style="font-size:0.95rem; line-height:1.45;"></p>
+    <div class="nuance-box" id="step-nuance"></div>
+  </div>
+
+  <script>
+    const state = { turn: 'left', road: 'marked', step: 0 };
+    let waitingWorker = null;
+
+    const scenarios = {
+      left: [
+        {
+          title: "1. Approach & Position Left (50m out)",
+          desc: "Switch on your LEFT indicator. Check center and left mirrors, downshift to 2nd gear, and keep to the left side of your lane.",
+          nuance: "Indian Road Tip: Check your left side mirror carefully—two-wheelers and autos frequently filter through the gap on your left.",
+          car: { x: 168, y: 260, rot: 0, ind: 'left' },
+          path: "M 168 260 L 168 175 Q 168 122 110 122 L 30 122",
+          hazard: true,
+          arrows: ""
+        },
+        {
+          title: "2. Stop Before the Junction",
+          desc: "Come to a complete stop behind the white stop line (or before the main road edge if unmarked). Do not let your bumper poke into main traffic.",
+          nuance: "Indian Road Tip: Watch for unmarked rumble strips or speed breakers typically placed 10–15 meters before T-points.",
+          car: { x: 168, y: 178, rot: 0, ind: 'left' },
+          path: "M 168 178 Q 168 122 110 122 L 30 122",
+          hazard: false,
+          arrows: ""
+        },
+        {
+          title: "3. Scan Traffic (Right -> Left -> Right)",
+          desc: "Look RIGHT for fast oncoming traffic on the main road. Glance LEFT for pedestrians or wrong-side riders before moving.",
+          nuance: "Indian Road Tip: Always expect wrong-side two-wheelers or delivery riders hugging the left shoulder of the main road.",
+          car: { x: 168, y: 178, rot: -10, ind: 'left' },
+          path: "M 168 178 Q 168 122 110 122 L 30 122",
+          hazard: false,
+          arrows: '<line x1="168" y1="160" x2="270" y2="122" stroke="#ef4444" stroke-width="3" /><line x1="168" y1="160" x2="80" y2="122" stroke="#f59e0b" stroke-width="3" />'
+        },
+        {
+          title: "4. Merge Into Leftmost Lane",
+          desc: "Once clear, turn smoothly into the leftmost lane of the main road. Cancel your indicator and accelerate gently.",
+          nuance: "Indian Road Tip: Stay in the left lane until you match the speed of main road traffic before moving right.",
+          car: { x: 85, y: 122, rot: -90, ind: 'none' },
+          path: "M 168 178 Q 168 122 110 122 L 30 122",
+          hazard: false,
+          arrows: ""
+        }
+      ],
+      right: [
+        {
+          title: "1. Approach & Position Near Center (50m out)",
+          desc: "Switch on your RIGHT indicator. Position your vehicle just to the left of the center line, leaving room on your left.",
+          nuance: "Indian Road Tip: On unmarked roads, do not cross into the right half—leave space for main-road vehicles turning into your street.",
+          car: { x: 184, y: 260, rot: 0, ind: 'right' },
+          path: "M 184 260 L 184 175 Q 184 68 250 68 L 370 68",
+          hazard: false,
+          arrows: ""
+        },
+        {
+          title: "2. Stop Before the Main Road",
+          desc: "Stop completely at the stop line. Keep your front wheels straight while waiting so a rear bump doesn't push you into traffic.",
+          nuance: "Indian Road Tip: Engage the handbrake on slight inclines while waiting for a gap in both lanes.",
+          car: { x: 184, y: 178, rot: 0, ind: 'right' },
+          path: "M 184 178 Q 184 68 250 68 L 370 68",
+          hazard: false,
+          arrows: ""
+        },
+        {
+          title: "3. Scan Both Directions (Right -> Left -> Right)",
+          desc: "Check traffic coming from the RIGHT (nearest lane) and from the LEFT (far lane you will merge into).",
+          nuance: "Indian Road Tip: Never cross halfway and stop in the middle of the main road unless there is a wide median island.",
+          car: { x: 184, y: 178, rot: 5, ind: 'right' },
+          path: "M 184 178 Q 184 68 250 68 L 370 68",
+          hazard: false,
+          arrows: '<line x1="184" y1="160" x2="290" y2="122" stroke="#ef4444" stroke-width="3" /><line x1="184" y1="160" x2="70" y2="68" stroke="#ef4444" stroke-width="3" />'
+        },
+        {
+          title: "4. Cross & Merge Left on Far Side",
+          desc: "Drive straight across the near lane and curve into the left lane of the far side. Do not cut the corner diagonally.",
+          nuance: "Indian Road Tip: Cutting diagonally puts you head-on against vehicles waiting to turn right from the main road.",
+          car: { x: 300, y: 68, rot: 90, ind: 'none' },
+          path: "M 184 178 Q 184 68 250 68 L 370 68",
+          hazard: false,
+          arrows: ""
+        }
+      ]
+    };
+
+    function render() {
+      const data = scenarios[state.turn][state.step];
+      document.getElementById('step-counter').textContent = `Step ${state.step + 1} / 4`;
+      document.getElementById('step-title').textContent = data.title;
+      document.getElementById('step-desc').textContent = data.desc;
+      document.getElementById('step-nuance').textContent = data.nuance;
+
+      document.getElementById('trajectory').setAttribute('d', data.path);
+      document.getElementById('look-arrows').innerHTML = data.arrows;
+
+      const car = document.getElementById('ego-car');
+      car.setAttribute('transform', `translate(${data.car.x}, ${data.car.y}) rotate(${data.car.rot})`);
+      document.getElementById('ind-left').setAttribute('opacity', data.car.ind === 'left' ? '1' : '0');
+      document.getElementById('ind-right').setAttribute('opacity', data.car.ind === 'right' ? '1' : '0');
+
+      const isUnmarked = state.road === 'unmarked';
+      document.getElementById('markings').style.display = isUnmarked ? 'none' : 'block';
+      document.getElementById('speed-breaker').style.display = isUnmarked ? 'block' : 'none';
+      document.getElementById('hazard-bike').style.display = (isUnmarked && data.hazard) ? 'block' : 'none';
+
+      document.getElementById('prev-step').disabled = state.step === 0;
+      document.getElementById('next-step').disabled = state.step === 3;
+    }
+
+    document.getElementById('btn-left').onclick = (e) => {
+      state.turn = 'left'; state.step = 0;
+      e.target.classList.add('active');
+      document.getElementById('btn-right').classList.remove('active');
+      render();
+    };
+    document.getElementById('btn-right').onclick = (e) => {
+      state.turn = 'right'; state.step = 0;
+      e.target.classList.add('active');
+      document.getElementById('btn-left').classList.remove('active');
+      render();
+    };
+    document.getElementById('btn-marked').onclick = (e) => {
+      state.road = 'marked';
+      e.target.classList.add('active');
+      document.getElementById('btn-unmarked').classList.remove('active');
+      render();
+    };
+    document.getElementById('btn-unmarked').onclick = (e) => {
+      state.road = 'unmarked';
+      e.target.classList.add('active');
+      document.getElementById('btn-marked').classList.remove('active');
+      render();
+    };
+    document.getElementById('prev-step').onclick = () => { if (state.step > 0) { state.step--; render(); } };
+    document.getElementById('next-step').onclick = () => { if (state.step < 3) { state.step++; render(); } };
+
+    document.getElementById('speak-btn').onclick = () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const data = scenarios[state.turn][state.step];
+        const utter = new SpeechSynthesisUtterance(`${data.title}. ${data.desc}`);
+        utter.lang = 'en-IN';
+        window.speechSynthesis.speak(utter);
+      }
+    };
+
+    // Service Worker Registration & Update Check Listener
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('./sw.js');
+
+          if (reg.waiting) {
+            waitingWorker = reg.waiting;
+            document.getElementById('update-banner').style.display = 'flex';
+          }
+
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                waitingWorker = newWorker;
+                document.getElementById('update-banner').style.display = 'flex';
+              }
+            });
+          });
+
+          navigator.serviceWorker.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'UPDATE_READY') {
+              document.getElementById('update-banner').style.display = 'flex';
+            }
+          });
+        } catch (err) {
+          console.error('SW registration failed:', err);
+        }
+      });
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+    }
+
+    document.getElementById('check-update-btn').onclick = () => {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CHECK_FOR_UPDATES' });
+      }
+    };
+
+    document.getElementById('reload-btn').onclick = () => {
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      } else if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' });
+      }
+    };
+
+    render();
+  </script>
+</body>
+</html>
